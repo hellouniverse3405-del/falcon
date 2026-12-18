@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FalconGuard EDR – Enterprise SOC Platform v4.5.1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090A0F',
+            panel: '#11141C',
+            card: '#161B26',
+            borderdark: '#1F2937'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      background-color: #090A0F;
+      color: #E5E7EB;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090A0F; }
+    ::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 3px; }
+    .pulse-dot { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 h-14 bg-panel/95 backdrop-blur border-b border-borderdark flex items-center justify-between gap-2 px-3 md:px-4">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button
+        id="menu-toggle"
+        type="button"
+        onclick="toggleSidebar()"
+        aria-label="Toggle navigation"
+        class="md:hidden p-2 rounded-lg bg-card border border-borderdark text-gray-200 hover:text-white shrink-0"
+      >
+        <i data-lucide="menu" class="w-4 h-4"></i>
+      </button>
+
+      <!-- Custom FalconGuard SVG Logo -->
+      <svg class="w-7 h-7 md:w-8 md:h-8 shrink-0" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M32 4L8 14V30C8 46.5 18.2 57.6 32 62C45.8 57.6 56 46.5 56 30V14L32 4Z" fill="#161B26" stroke="#374151" stroke-width="2.5"/>
+        <path d="M18 24L32 16L46 24L36 32L42 44L32 38L22 44L28 32L18 24Z" fill="#EF4444" fill-opacity="0.9"/>
+        <path d="M32 16L46 24L36 32L32 38V16Z" fill="#06B6D4" fill-opacity="0.85"/>
+      </svg>
+
+      <div class="min-w-0 leading-tight">
+        <div class="text-xs sm:text-sm font-bold tracking-wide text-white truncate">
+          FALCONGUARD <span class="text-red-500">EDR</span>
+        </div>
+        <div class="hidden sm:block text-[10px] text-gray-400 tracking-wider truncate">
+          ENTERPRISE SOC v4.5.1
+        </div>
+      </div>
+    </div>
+
+    <div class="hidden xl:flex items-center gap-4 text-xs">
+      <div class="flex items-center gap-2 px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 font-medium whitespace-nowrap">
+        <span class="w-2 h-2 rounded-full bg-amber-400 pulse-dot"></span>
+        SIMULATED DEMO TELEMETRY
+      </div>
+      <div class="flex items-center gap-1.5 text-emerald-400 whitespace-nowrap">
+        <i data-lucide="shield-check" class="w-4 h-4"></i>
+        MFA: VERIFIED
+      </div>
+      <div class="text-gray-400 font-mono whitespace-nowrap" id="utc-clock">UTC 00:00:00</div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button
+        type="button"
+        onclick="simulateThreat()"
+        class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-medium flex items-center gap-1.5 transition whitespace-nowrap"
+      >
+        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+        <span>Simulate</span>
+        <span class="hidden sm:inline">Threat</span>
+      </button>
+      <button
+        type="button"
+        onclick="openEnrollModal()"
+        class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium flex items-center gap-1.5 transition whitespace-nowrap"
+      >
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Enroll</span>
+        <span class="hidden sm:inline">Endpoint</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div
+    id="sidebar-backdrop"
+    onclick="closeSidebar()"
+    class="fixed inset-0 bg-black/70 z-30 hidden md:hidden"
+  ></div>
+
+  <div class="flex flex-1 min-h-0">
+    <!-- Sidebar (Drawer on mobile, fixed column on md+) -->
+    <aside
+      id="sidebar"
+      class="fixed md:static inset-y-14 md:inset-y-0 left-0 z-40 w-64 md:w-56 bg-panel border-r border-borderdark flex flex-col shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out"
+    >
+      <nav class="p-3 space-y-1 text-sm overflow-y-auto" id="sidebar-nav">
+        <button type="button" data-tab="dashboard" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-card text-white border border-borderdark">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 text-red-500"></i>
+          <span>Dashboard</span>
+        </button>
+        <button type="button" data-tab="endpoints" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-gray-400 hover:bg-card hover:text-white transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="monitor-smartphone" class="w-4 h-4"></i> Endpoints</span>
+          <span id="nav-endpoint-count" class="text-[11px] bg-gray-800 px-1.5 py-0.5 rounded text-gray-300">0</span>
+        </button>
+        <button type="button" data-tab="incidents" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-gray-400 hover:bg-card hover:text-white transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="shield-alert" class="w-4 h-4"></i> Incident Response</span>
+          <span id="nav-alert-count" class="text-[11px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded">0</span>
+        </button>
+        <button type="button" data-tab="audit" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-gray-400 hover:bg-card hover:text-white transition">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Audit Logs</span>
+        </button>
+        <button type="button" data-tab="auth" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-gray-400 hover:bg-card hover:text-white transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+          <span>Auth &amp; RBAC</span>
+        </button>
+      </nav>
+
+      <div class="mt-auto p-4 border-t border-borderdark text-xs text-gray-400 space-y-1">
+        <div class="flex items-center justify-between xl:hidden text-[11px] text-amber-400 pb-1">
+          <span>DEMO TELEMETRY</span>
+          <span id="mobile-utc" class="font-mono text-gray-400">UTC 00:00:00</span>
+        </div>
+        <div class="text-white font-medium" id="current-user-name">S. Vance</div>
+        <div id="current-user-role" class="text-cyan-400">SOC Lead (Admin)</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 overflow-y-auto p-4 md:p-5 space-y-5">
+
+      <!-- DASHBOARD TAB -->
+      <section id="tab-dashboard" class="tab-content space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="bg-card border border-borderdark rounded-xl p-4">
+            <div class="text-xs text-gray-400 uppercase tracking-wider">Registered Endpoints</div>
+            <div class="text-2xl font-bold text-white mt-1" id="kpi-total">0</div>
+            <div class="text-xs text-emerald-400 mt-1" id="kpi-protected">0 Protected</div>
+          </div>
+          <div class="bg-card border border-borderdark rounded-xl p-4">
+            <div class="text-xs text-gray-400 uppercase tracking-wider">Active Security Alerts</div>
+            <div class="text-2xl font-bold text-red-500 mt-1" id="kpi-alerts">0</div>
+            <div class="text-xs text-gray-400 mt-1">Requires triage</div>
+          </div>
+          <div class="bg-card border border-borderdark rounded-xl p-4">
+            <div class="text-xs text-gray-400 uppercase tracking-wider">Critical Threats</div>
+            <div class="text-2xl font-bold text-amber-400 mt-1" id="kpi-critical">0</div>
+            <div class="text-xs text-gray-400 mt-1">High-priority detections</div>
+          </div>
+          <div class="bg-card border border-borderdark rounded-xl p-4">
+            <div class="text-xs text-gray-400 uppercase tracking-wider">Resolved Incidents</div>
+            <div class="text-2xl font-bold text-emerald-400 mt-1" id="kpi-resolved">0</div>
+            <div class="text-xs text-gray-400 mt-1">Remediated &amp; closed</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-card border border-borderdark rounded-xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold text-white">Security Event Timeline (24h)</h2>
+              <span class="text-xs text-gray-400">Simulated Feed</span>
+            </div>
+            <div class="h-60"><canvas id="timelineChart"></canvas></div>
+          </div>
+          <div class="bg-card border border-borderdark rounded-xl p-4">
+            <h2 class="text-sm font-semibold text-white mb-3">OS Distribution</h2>
+            <div class="h-60 flex items-center justify-center"><canvas id="osChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="bg-card border border-borderdark rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white mb-3">Recent Active Detections</h2>
+          <div id="dashboard-alerts-list" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- ENDPOINTS TAB -->
+      <section id="tab-endpoints" class="tab-content hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h1 class="text-lg font-bold text-white">Managed Endpoint Inventory</h1>
+          <input
+            id="endpoint-search"
+            oninput="renderEndpoints()"
+            placeholder="Search hostname, IP, OS..."
+            class="bg-card border border-borderdark rounded-lg px-3 py-2 text-sm text-white w-full sm:w-64 focus:outline-none focus:border-cyan-500"
+          />
+        </div>
+        <div class="bg-card border border-borderdark rounded-xl overflow-x-auto">
+          <table class="w-full text-left text-sm min-w-[600px]">
+            <thead class="bg-panel text-gray-400 text-xs uppercase">
+              <tr>
+                <th class="p-3">Hostname</th>
+                <th class="p-3">OS</th>
+                <th class="p-3">IP Address</th>
+                <th class="p-3">Health</th>
+                <th class="p-3">Policy</th>
+                <th class="p-3">Last Seen</th>
+              </tr>
+            </thead>
+            <tbody id="endpoints-table-body" class="divide-y divide-borderdark"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- INCIDENTS TAB -->
+      <section id="tab-incidents" class="tab-content hidden space-y-4">
+        <h1 class="text-lg font-bold text-white">Incident Response &amp; Remediation</h1>
+        <div id="incidents-list" class="space-y-3"></div>
+      </section>
+
+      <!-- AUDIT TAB -->
+      <section id="tab-audit" class="tab-content hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-lg font-bold text-white">Compliance &amp; Audit Logs</h1>
+          <button type="button" onclick="exportAuditCSV()" class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-white border border-borderdark">
+            Export CSV
+          </button>
+        </div>
+        <div class="bg-card border border-borderdark rounded-xl overflow-x-auto">
+          <table class="w-full text-left text-sm min-w-[560px]">
+            <thead class="bg-panel text-gray-400 text-xs uppercase">
+              <tr>
+                <th class="p-3">Timestamp</th>
+                <th class="p-3">Actor</th>
+                <th class="p-3">Action</th>
+                <th class="p-3">Details</th>
+              </tr>
+            </thead>
+            <tbody id="audit-table-body" class="divide-y divide-borderdark"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AUTH & RBAC TAB -->
+      <section id="tab-auth" class="tab-content hidden space-y-4">
+        <h1 class="text-lg font-bold text-white">Role-Based Access Control &amp; MFA</h1>
+        <div class="bg-card border border-borderdark rounded-xl p-5 max-w-xl space-y-4">
+          <p class="text-sm text-gray-400">Switch active SOC session role (simulated RBAC enforcement):</p>
+          <select id="role-switcher" onchange="switchRole(this.value)" class="w-full bg-panel border border-borderdark rounded-lg p-2.5 text-sm text-white">
+            <option value="SOC Lead (Admin)">SOC Lead (Admin) – Full Remediation &amp; Enrollment</option>
+            <option value="SOC Analyst (Tier 2)">SOC Analyst (Tier 2) – Investigate &amp; Contain</option>
+            <option value="Read-Only Auditor">Read-Only Auditor – View &amp; Export Only</option>
+          </select>
+          <div class="text-xs text-emerald-400 flex items-center gap-2">
+            <i data-lucide="key" class="w-4 h-4"></i>
+            Password hashing (Argon2id) &amp; TOTP MFA active (simulated).
+          </div>
+          <div class="pt-2 border-t border-borderdark">
+            <button type="button" onclick="resetDemoData()" class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-amber-300 border border-borderdark">
+              Reset Demo Data
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Enroll Endpoint Modal -->
+  <div id="enroll-modal" class="fixed inset-0 bg-black/75 hidden items-center justify-center p-4 z-50">
+    <div class="bg-panel border border-borderdark rounded-xl p-5 w-full max-w-md space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Authorize New Endpoint</h3>
+        <button type="button" onclick="closeEnrollModal()" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <input id="new-hostname" placeholder="Hostname (e.g. WIN-FIN-014)" class="w-full bg-card border border-borderdark rounded-lg p-2.5 text-white" />
+        <select id="new-os" class="w-full bg-card border border-borderdark rounded-lg p-2.5 text-white">
+          <option value="Windows 11">Windows 11</option>
+          <option value="macOS 15">macOS 15</option>
+          <option value="Android 15">Android 15</option>
+          <option value="Linux Ubuntu">Linux Ubuntu</option>
+        </select>
+        <input id="new-ip" placeholder="IP Address (e.g. 10.0.4.22)" class="w-full bg-card border border-borderdark rounded-lg p-2.5 text-white" />
+        <label class="flex items-start gap-2 text-xs text-gray-300">
+          <input type="checkbox" id="new-auth-check" class="rounded mt-0.5" />
+          <span>I explicitly authorize this endpoint for FalconGuard telemetry enrollment.</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeEnrollModal()" class="px-3 py-1.5 rounded-lg bg-gray-800 text-xs text-gray-300">Cancel</button>
+        <button type="button" onclick="submitEnrollEndpoint()" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs text-white font-medium">Generate Token &amp; Enroll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-lg bg-card border border-cyan-500/40 text-xs text-white shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'fg_edr_state_v2';
+    const defaultData = () => ({
+      role: 'SOC Lead (Admin)',
+      endpoints: [
+        { id: 'ep-1', hostname: 'WIN-SRV-PROD-042', os: 'Windows 11', ip: '10.0.1.42', health: 'Protected', policy: 'Strict', lastSeen: 'Just now' },
+        { id: 'ep-2', hostname: 'EXEC-LAP-NY-09', os: 'macOS 15', ip: '10.0.2.19', health: 'Protected', policy: 'Strict', lastSeen: '2m ago' },
+        { id: 'ep-3', hostname: 'LIN-PROD-DB-02', os: 'Linux Ubuntu', ip: '10.0.5.10', health: 'Protected', policy: 'Balanced', lastSeen: '1m ago' },
+        { id: 'ep-4', hostname: 'AND-FIELD-007', os: 'Android 15', ip: '192.168.12.88', health: 'Protected', policy: 'Mobile-MDM', lastSeen: '5m ago' }
+      ],
+      incidents: [
+        { id: 'inc-1', title: 'Ransomware Shadow Copy Deletion', host: 'WIN-SRV-PROD-042', severity: 'Critical', status: 'Investigating', detail: 'vssadmin.exe attempted unauthorized shadow deletion.', note: 'Automated isolation triggered.' },
+        { id: 'inc-2', title: 'Credential Dumping Attempt', host: 'EXEC-LAP-NY-09', severity: 'High', status: 'Open', detail: 'Suspicious access to lsass.exe memory space.', note: '' }
+      ],
+      audit: [
+        { time: new Date().toISOString().slice(11, 19), actor: 'Auto-FalconGuard', action: 'HOST_ISOLATION', details: 'Isolated WIN-SRV-PROD-042 due to Critical threat.' }
+      ],
+      timeline: [2, 3, 1, 5, 4, 8, 6, 3, 7, 4, 2, 5]
+    });
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultData();
+        const parsed = JSON.parse(raw);
+        return { ...defaultData(), ...parsed };
+      } catch {
+        return defaultData();
+      }
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function escapeHTML(str = '') {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const isClosed = sidebar.classList.contains('-translate-x-full');
+      sidebar.classList.toggle('-translate-x-full', !isClosed);
+      backdrop.classList.toggle('hidden', !isClosed);
+    }
+
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.add('hidden');
+    }
+
+    function updateClock() {
+      const text = 'UTC ' + new Date().toISOString().slice(11, 19);
+      const d = document.getElementById('utc-clock');
+      const m = document.getElementById('mobile-utc');
+      if (d) d.textContent = text;
+      if (m) m.textContent = text;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('bg-card', 'text-white', 'border', 'border-borderdark'));
+        btn.classList.add('bg-card', 'text-white', 'border', 'border-borderdark');
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+        document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+        closeSidebar();
+      });
+    });
+
+    let timelineChart, osChart;
+    function initCharts() {
+      if (typeof Chart === 'undefined') return;
+      const ctx1 = document.getElementById('timelineChart').getContext('2d');
+      timelineChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+          labels: ['00:00','02:00','04:00','06:00','08:00','10:00','12:00','14:00','16:00','18:00','20:00','22:00'],
+          datasets: [{ label: 'Events', data: state.timeline, borderColor: '#EF4444', backgroundColor: 'rgba(239,68,68,0.12)', fill: true, tension: 0.35 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: '#1F2937' }, ticks: { color: '#9CA3AF' } },
+            y: { beginAtZero: true, grid: { color: '#1F2937' }, ticks: { color: '#9CA3AF' } }
+          }
+        }
+      });
+
+      const ctx2 = document.getElementById('osChart').getContext('2d');
+      osChart = new Chart(ctx2, {
+        type: 'doughnut',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#06B6D4', '#EF4444', '#10B981', '#F59E0B'], borderWidth: 0 }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { color: '#9CA3AF' } } }
+        }
+      });
+    }
+
+    function updateCharts() {
+      if (!timelineChart || !osChart) return;
+      timelineChart.data.datasets[0].data = state.timeline;
+      timelineChart.update();
+      const counts = {};
+      state.endpoints.forEach(e => { counts[e.os] = (counts[e.os] || 0) + 1; });
+      osChart.data.labels = Object.keys(counts);
+      osChart.data.datasets[0].data = Object.values(counts);
+      osChart.update();
+    }
+
+    function renderAll() {
+      const activeAlerts = state.incidents.filter(i => i.status !== 'Resolved');
+      const critical = activeAlerts.filter(i => i.severity === 'Critical');
+      const resolved = state.incidents.filter(i => i.status === 'Resolved');
+      const protectedCount = state.endpoints.filter(e => e.health === 'Protected').length;
+
+      document.getElementById('kpi-total').textContent = state.endpoints.length;
+      document.getElementById('kpi-protected').textContent = `${protectedCount} Protected`;
+      document.getElementById('kpi-alerts').textContent = activeAlerts.length;
+      document.getElementById('kpi-critical').textContent = critical.length;
+      document.getElementById('kpi-resolved').textContent = resolved.length;
+      document.getElementById('nav-endpoint-count').textContent = state.endpoints.length;
+      document.getElementById('nav-alert-count').textContent = activeAlerts.length;
+      document.getElementById('current-user-role').textContent = state.role;
+      document.getElementById('role-switcher').value = state.role;
+
+      const dashList = document.getElementById('dashboard-alerts-list');
+      dashList.innerHTML = activeAlerts.slice(0, 4).map(i => `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-panel border ${i.severity === 'Critical' ? 'border-red-500/40' : 'border-amber-500/40'}">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-white">${escapeHTML(i.severity.toUpperCase())}: ${escapeHTML(i.title)}</div>
+            <div class="text-xs text-gray-400">Host: ${escapeHTML(i.host)} &bull; ${escapeHTML(i.detail)}</div>
+          </div>
+          <span class="text-xs px-2 py-1 rounded bg-gray-800 text-gray-200 shrink-0">${escapeHTML(i.status)}</span>
+        </div>
+      `).join('') || '<div class="text-sm text-gray-400">No active alerts. All endpoints nominal.</div>';
+
+      renderEndpoints();
+      renderIncidents();
+      renderAudit();
+      updateCharts();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderEndpoints() {
+      const q = (document.getElementById('endpoint-search')?.value || '').toLowerCase();
+      const body = document.getElementById('endpoints-table-body');
+      body.innerHTML = state.endpoints
+        .filter(e => e.hostname.toLowerCase().includes(q) || e.os.toLowerCase().includes(q) || e.ip.includes(q))
+        .map(e => `
+          <tr class="hover:bg-panel/60">
+            <td class="p-3 font-medium text-white">${escapeHTML(e.hostname)}</td>
+            <td class="p-3 text-gray-300">${escapeHTML(e.os)}</td>
+            <td class="p-3 font-mono text-gray-400">${escapeHTML(e.ip)}</td>
+            <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/20 text-emerald-400">${escapeHTML(e.health)}</span></td>
+            <td class="p-3 text-gray-300">${escapeHTML(e.policy)}</td>
+            <td class="p-3 text-gray-400">${escapeHTML(e.lastSeen)}</td>
+          </tr>
+        `).join('');
+    }
+
+    function renderIncidents() {
+      const list = document.getElementById('incidents-list');
+      list.innerHTML = state.incidents.map(i => `
+        <div class="bg-card border border-borderdark rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span class="text-xs px-2 py-0.5 rounded ${i.severity === 'Critical' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-400'}">${escapeHTML(i.severity)}</span>
+              <span class="text-sm font-bold text-white ml-2">${escapeHTML(i.title)}</span>
+              <div class="text-xs text-gray-400 mt-1">Host: ${escapeHTML(i.host)} &bull; ${escapeHTML(i.detail)}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs px-2.5 py-1 rounded bg-panel border border-borderdark text-cyan-400">${escapeHTML(i.status)}</span>
+              ${i.status !== 'Resolved' ? `<button type="button" onclick="resolveIncident('${escapeHTML(i.id)}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Resolve</button>` : ''}
+            </div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="note-${escapeHTML(i.id)}" value="${escapeHTML(i.note || '')}" placeholder="Add investigation note..." class="flex-1 bg-panel border border-borderdark rounded-lg px-3 py-1.5 text-xs text-white" />
+            <button type="button" onclick="saveNote('${escapeHTML(i.id)}')" class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-white shrink-0">Save Note</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAudit() {
+      document.getElementById('audit-table-body').innerHTML = state.audit.map(a => `
+        <tr>
+          <td class="p-3 font-mono text-gray-400">${escapeHTML(a.time)}</td>
+          <td class="p-3 text-cyan-400">${escapeHTML(a.actor)}</td>
+          <td class="p-3 font-medium text-white">${escapeHTML(a.action)}</td>
+          <td class="p-3 text-gray-300">${escapeHTML(a.details)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function logAudit(action, details) {
+      state.audit.unshift({ time: new Date().toISOString().slice(11, 19), actor: `S. Vance (${state.role})`, action, details });
+      saveState();
+    }
+
+    function simulateThreat() {
+      const threats = [
+        { title: 'Persistent Reverse Shell Detected', severity: 'Critical', detail: 'Outbound socket to suspicious IP 185.220.101.44' },
+        { title: 'Encoded PowerShell Download', severity: 'High', detail: 'Obfuscated script execution blocked by sensor' },
+        { title: 'Unusual Brute-Force Login Spike', severity: 'High', detail: '14 failed MFA attempts from unknown ASN' }
+      ];
+      const t = threats[Math.floor(Math.random() * threats.length)];
+      const host = state.endpoints[Math.floor(Math.random() * state.endpoints.length)]?.hostname || 'WIN-SRV-PROD-042';
+      state.incidents.unshift({ id: 'inc-' + Date.now(), title: t.title, host, severity: t.severity, status: 'Open', detail: t.detail, note: '' });
+      state.timeline[state.timeline.length - 1] += 2;
+      logAudit('THREAT_SIMULATED', `${t.severity}: ${t.title} on ${host}`);
+      saveState();
+      renderAll();
+      showToast(`Simulated ${t.severity} threat on ${host}`);
+    }
+
+    function resolveIncident(id) {
+      if (state.role === 'Read-Only Auditor') return showToast('Read-Only Auditors cannot resolve incidents.');
+      const inc = state.incidents.find(i => i.id === id);
+      if (inc) {
+        inc.status = 'Resolved';
+        logAudit('INCIDENT_RESOLVED', `Resolved ${inc.title} on ${inc.host}`);
+        saveState();
+        renderAll();
+        showToast('Incident marked as Resolved');
+      }
+    }
+
+    function saveNote(id) {
+      const inc = state.incidents.find(i => i.id === id);
+      const input = document.getElementById('note-' + id);
+      if (inc && input) {
+        inc.note = input.value;
+        logAudit('NOTE_UPDATED', `Updated note on ${inc.host}`);
+        saveState();
+        renderAll();
+        showToast('Investigation note saved');
+      }
+    }
+
+    function openEnrollModal() {
+      if (state.role !== 'SOC Lead (Admin)') return showToast('Only SOC Lead (Admin) can enroll new endpoints.');
+      const modal = document.getElementById('enroll-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEnrollModal() {
+      const modal = document.getElementById('enroll-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function submitEnrollEndpoint() {
+      const host = document.getElementById('new-hostname').value.trim();
+      const os = document.getElementById('new-os').value;
+      const ip = document.getElementById('new-ip').value.trim() || '10.0.4.99';
+      const auth = document.getElementById('new-auth-check').checked;
+      if (!host || !auth) return showToast('Enter a hostname and confirm explicit authorization.');
+      state.endpoints.unshift({ id: 'ep-' + Date.now(), hostname: host, os, ip, health: 'Protected', policy: 'Strict', lastSeen: 'Just now' });
+      logAudit('ENDPOINT_ENROLLED', `Authorized and enrolled ${host} (${os})`);
+      saveState();
+      document.getElementById('new-hostname').value = '';
+      document.getElementById('new-ip').value = '';
+      document.getElementById('new-auth-check').checked = false;
+      closeEnrollModal();
+      renderAll();
+      showToast(`Enrolled ${host}`);
+    }
+
+    function switchRole(role) {
+      state.role = role;
+      logAudit('ROLE_SWITCHED', `Switched active session role to ${role}`);
+      saveState();
+      renderAll();
+      showToast(`Role switched to ${role}`);
+    }
+
+    function resetDemoData() {
+      state = defaultData();
+      saveState();
+      renderAll();
+      showToast('Demo data reset');
+    }
+
+    function exportAuditCSV() {
+      const rows = [['Time','Actor','Action','Details'], ...state.audit.map(a => [a.time, a.actor, a.action, `"${String(a.details).replace(/"/g,'""')}"`])];
+      const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'falconguard-audit-logs.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    initCharts();
+    renderAll();
+  </script>
+</body>
+</html>
